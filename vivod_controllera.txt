@@ -1,0 +1,89 @@
+Отличный вопрос — давайте разберём, **что именно вы видите в выводе `SimpleController`**, **на каком этапе** это происходит и **что означает код**.
+
+### 📍 На каком этапе это происходит
+
+Вы видите этот вывод **после того, как браузер перенаправил вас на**:
+
+```
+http://127.0.0.1:8080/test-callback?code=mVG2QpBdrvB64TqU3_ESIu1f9oMkWlu2kMpz945lm_uoZbLwLcKfAAytRJWZqqKi5--qKQIazKmr8-a50a-RhgSe70CjBJ32GDY3vvylG_axn3Gtfd9iMsnwp8z4oMWR
+```
+
+Это **второй шаг** OAuth2-потока (Authorization Code Flow), сразу после того, как вы:
+
+1. Открыли `/oauth2/authorize?...` (шаг 1)
+2. Вошли как `bill` / `password`
+3. Сервер авторизации сгенерировал `code` и перенаправил браузер на `/test-callback?code=...`
+
+### 🧩 Что делает `SimpleController`
+
+Ваш `SimpleController.callback` получает `code` из параметра запроса и **сразу же** выполняет **третий шаг** — обмен кода на токен:
+
+```java
+String tokenResponse = restClient.post()
+        .uri("http://127.0.0.1:8080/oauth2/token")
+        .headers(h -> h.setBasicAuth("client", "secret"))
+        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+        .body("grant_type=authorization_code"
+                + "&code=" + code
+                + "&redirect_uri=http://127.0.0.1:8080/test-callback"
+                + "&code_verifier=" + codeVerifier)  // захардкожен
+        .retrieve()
+        .body(String.class);
+```
+
+То есть контроллер **сам** отправляет POST на `/oauth2/token`, получает JSON с токенами и возвращает его вам в браузер.
+
+### 🔑 Что означает `code` (mVG2QpBdrvB64...)
+
+`code` — это **одноразовый код авторизации** (authorization code). Он:
+
+| Свойство | Значение |
+|---|---|
+| **Что это** | Случайная строка, которую сервер авторизации выдаёт после успешного логина |
+| **Зачем нужен** | Чтобы клиент мог обменять его на `access_token` (и `id_token`) |
+| **Срок жизни** | Очень короткий (обычно 1–5 минут) |
+| **Одноразовый?** | **Да.** Повторный обмен того же `code` вернёт `invalid_grant` |
+| **Связан с** | `client_id`, `redirect_uri`, `code_challenge` (PKCE), пользователем (`bill`) |
+| **Не является** | Токеном. Это просто «пропуск» для получения токена |
+
+### 📋 Что содержит вывод контроллера
+
+```
+Код: mVG2QpBdrvB64TqU3_ESIu1f9oMkWlu2kMpz945lm_uoZbLwLcKfAAytRJWZqqKi5--qKQIazKmr8-a50a-RhgSe70CjBJ32GDY3vvylG_axn3Gtfd9iMsnwp8z4oMWR
+Токен: {"access_token":"...","scope":"openid","id_token":"...","token_type":"Bearer","expires_in":299}
+```
+
+- **`Код:`** — тот самый `code`, который пришёл в `/test-callback?code=...`. Контроллер просто показывает его вам для наглядности.
+- **`Токен:`** — **полный JSON-ответ** от `/oauth2/token`, который контроллер получил, обменяв этот `code` (с `code_verifier`). Внутри:
+  - `access_token` — JWT для доступа к ресурсам (его вы отправляете на 9090)
+  - `id_token` — JWT с информацией о пользователе (`sub=bill`, `priority=HIGH`)
+  - `token_type` — `Bearer`
+  - `expires_in` — 299 секунд
+
+### 🔄 Полная цепочка (что произошло)
+
+```
+1. Браузер → /oauth2/authorize?...&code_challenge=...&code_challenge_method=S256
+2. Сервер авторизации → редирект на /login
+3. Вы вводите bill/password
+4. Сервер авторизации → редирект на /test-callback?code=mVG2QpBdrvB64...
+5. SimpleController.callback получает code
+6. SimpleController → POST /oauth2/token (code + code_verifier)
+7. Сервер авторизации проверяет:
+   - code валиден и не использован
+   - redirect_uri совпадает
+   - SHA256(code_verifier) == code_challenge
+8. Сервер авторизации → возвращает access_token + id_token
+9. SimpleController показывает вам "Код: ..." и "Токен: {...}"
+```
+
+### 💡 Важное замечание
+
+В вашем `SimpleController` параметр `code_verifier` **захардкожен**. Это работает только если `code_challenge` в URL авторизации был вычислен **именно из этого `code_verifier`**. Если вы сгенерировали новый `code_challenge` (а вы это делали), но не обновили `code_verifier` в контроллере — вы получите `invalid_grant`. Судя по тому, что токен получен успешно, в этот раз `code_verifier` и `code_challenge` совпали.
+
+### 🎯 Итог
+
+- **Код** (`mVG2QpBdrvB64...`) — одноразовый код авторизации, «пропуск» для получения токена.
+- **Токен** (`{"access_token":...}`) — результат обмена этого кода на токены.
+- **Этап** — сразу после логина и редиректа на `/test-callback`.
+- **Значение кода** — не токен, не `client_id`, не `kid`. Просто временный код, связанный с вашим логином и PKCE.
