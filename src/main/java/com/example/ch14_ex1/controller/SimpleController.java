@@ -18,14 +18,18 @@ public class SimpleController {
 
     @GetMapping("/test-callback")
     public String callback(@RequestParam String code) {
-        // Обмениваем code на access_token
+        String codeVerifier = "AwnEEjlyjmh5XNFhKtqulD3D2up4AemXIKyi8ohBlFPKKxJnubbortQ3DT8pClr"; // тот же, что
+                                                                                                 // использовался для
+                                                                                                 // challenge
+
         String tokenResponse = restClient.post()
                 .uri("http://127.0.0.1:8080/oauth2/token")
                 .headers(h -> h.setBasicAuth("client", "secret"))
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .body("grant_type=authorization_code"
                         + "&code=" + code
-                        + "&redirect_uri=http://127.0.0.1:8080/test-callback")
+                        + "&redirect_uri=http://127.0.0.1:8080/test-callback"
+                        + "&code_verifier=" + codeVerifier)
                 .retrieve()
                 .body(String.class);
 

@@ -72,6 +72,7 @@ public class SecurityConfig {
         http.formLogin(Customizer.withDefaults());
 
         http.authorizeHttpRequests(c -> c
+                .requestMatchers("/error").permitAll()
                 .requestMatchers("/test-callback").permitAll()
                 .anyRequest().authenticated());
         return http.build();
@@ -105,6 +106,7 @@ public class SecurityConfig {
                 .redirectUri("http://127.0.0.1:8080/test-callback")
                 .scope(OidcScopes.OPENID)
                 .clientSettings(ClientSettings.builder().requireProofKey(false).build())
+                // .clientSettings(ClientSettings.builder().requireProofKey(true).build())
                 .build();
 
         return new InMemoryRegisteredClientRepository(registeredClient);
@@ -113,6 +115,8 @@ public class SecurityConfig {
 
     @Bean
     public JWKSource<SecurityContext> jwkSource() throws NoSuchAlgorithmException {
+
+        System.out.println(">>> jwkSource() called");
 
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
         keyPairGenerator.initialize(2048);
@@ -123,7 +127,7 @@ public class SecurityConfig {
 
         RSAKey rsaKey = new RSAKey.Builder(publicKey)
                 .privateKey(privateKey)
-                .keyID(UUID.randomUUID().toString())
+                .keyID(UUID.randomUUID().toString()) // это kid
                 .build();
         JWKSet jwkSet = new JWKSet(rsaKey);
 

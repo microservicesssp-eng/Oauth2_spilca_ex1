@@ -1,1 +1,41 @@
 http://127.0.0.1:8080/oauth2/authorize?response_type=code&client_id=client&scope=openid&redirect_uri=http://127.0.0.1:8080/test-callback
+
+Контроллер SimpleController нужен, чтобы замкнуть интерактивный authorization_code-поток: принять code от AS и обменять его на токен на стороне сервера (чтобы client_secret не утёк в браузер). 
+
+
+Контроллер возвращает токен в HTTP-ответ, прямо в браузер — как HTML-страницу
+
+return "Код: " + code + "<br>Токен: " + tokenResponse;
+
+-----
+пример запроса SpringConfig2
+curl -X POST http://localhost:8080/oauth2/token   -u client:secret   -H "Content-Type: application/x-www-form-urlencoded"   -d "grant_type=client_credentials"   -d "scope=CUSTOM"
+{"access_token":"eyJraWQiOiJkYTQxNjBkNy1kNjMwLTRmM2UtYTRmNi1iNWIxZTM0NDljM2QiLCJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJjbGllbnQiLCJhdWQiOiJjbGllbnQiLCJuYmYiOjE3OTYxMzcxNzEsInNjb3BlIjpbIkNVU1RPTSJdLCJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjgwODAiLCJleHAiOjE3OTYxMzc0NzEsInByaW9yaXR5IjoiSElHSCIsImlhdCI6MTc5NjEzNzE3MSwianRpIjoiYjc2MTk1NWQtNmRlOS00OTIwLTg3OTctMjk3ZTQ2ODZkOTQ1In0.PF8DXyM4en_l6yRGztMO9BtEoegqKTCBD3AfO3qfFdzuE7pPXY7T8iThVxV2S76gtFcwDds9Q0Dz7neF09BTS5Ai9lQqm2YUBwv2vzFyT0goIty60wnt52I6V1kjCI-y1pm3o7Wp8K1r9hiHFrZhFZy2MTsmVHysvUhbgCWjg0MUYO9_e7pQovxjIGcH5b0UGtPoeWZmZ2fcoL2JCVB2zpqBWEYudUaOkOPPR3ryeitLb3wrXrZ994oX8mL0SEw-DGhN_wtgyIOsXm7Y6c-AdnhRqp1axEK7ekt6xpSxJHf0wsDUpXFnHx4ELYo-xcwhgTo5nnjNT_Mo2iXpzyOPyw","scope":"CUSTOM","token_type":"Bearer","expires_in":299}(base) 
+
+-------
+пример запроса SpringConfig3
+ curl -X POST http://localhost:8080/oauth2/token \
+  -u client:secret \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "grant_type=client_credentials" \
+  -d "scope=CUSTOM"
+{"access_token":"mgeJGswTt5Dh3erC8OkLAFusdtM-i-vmSSnyrgpGUJP0_Rm_oCpuZUBAO2OW-9ivbEsn_XYTncIc-lwuDEth7Pp_ZZ0w2fnSBXGKFvOkIFwQL74f3QgxMvM5iQFI83gN","scope":"CUSTOM","token_type":"Bearer","expires_in":43199}(base)
+
+
+-------------
+отзыв : 
+
+curl -s -X POST http://localhost:8080/oauth2/introspect \
+  -u client:secret \
+  -d "token=garbage"
+{"active":false}(base) curl -X POST http://localhost:8080/oauth2/revoke \/oauth2/revoke \
+  -u client:secret \
+  -d "token=mgeJGswTt5Dh3erC8OkLAFusdtM-i-vmSSnyrgpGUJP0_Rm_oCpuZUBAO2OW-9ivbEsn_XYTncIc-lwuDEth7Pp_ZZ0w2fnSBXGKFvOkIFwQL74f3QgxMvM5iQFI83gN"
+
+
+-------------------------
+
+ curl -X POST http://localhost:8080/oauth2/introspect \
+  -u client:secret \
+  -d "token=mgeJGswTt5Dh3erC8OkLAFusdtM-i-vmSSnyrgpGUJP0_Rm_oCpuZUBAO2OW-9ivbEsn_XYTncIc-lwuDEth7Pp_ZZ0w2fnSBXGKFvOkIFwQL74f3QgxMvM5iQFI83gN"
+{"active":false}      <--  
